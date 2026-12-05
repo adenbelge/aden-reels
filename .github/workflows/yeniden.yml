@@ -1,0 +1,43 @@
+# YENİDEN DENEME (05.12.2026; 06.12 kullanıcı "UYGULA"): bazı GitHub makinesi IP'leri Alastyr ağına (AS3188) hiç ulaşamıyor — ölçüldü: 25.11–05.12
+# düşen 42 işin 42'si sunucuya bağlanamama; 06.12 20 makinenin 1'i sunucumuza da Alastyr'in kendi sitesine de ulaşamadı, Google'a ulaştı.
+# Engel bizim kontrolümüz dışındaki ağda; makine başına olasılık %5–16, dört denemenin dördü de engelli ≈ %0,07. Reels/Etkinlik koşusu düşünce
+# düşen İŞLERİN HEPSİ "Sunucu erişimi" adımında düştüyse (hiçbir şey yayımlanmadı → yeniden koşmak güvenli) düşen işler yeni makinede
+# yeniden koşturulur; en çok 3 ek deneme. Başka adımda düşen iş yeniden koşturulMAZ (yarım yayın tekrarlanmasın) — kırmızı kalır, incelenir.
+name: Yeniden
+on:
+  workflow_run:
+    workflows: [Reels, Etkinlik]
+    types: [completed]
+permissions:
+  actions: write
+jobs:
+  yeniden:
+    if: github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.run_attempt < 4
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Düşen işler yalnız erişim adımında mı?
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KOSU: ${{ github.event.workflow_run.id }}
+          DENEME: ${{ github.event.workflow_run.run_attempt }}
+          DEPO: ${{ github.repository }}
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request
+          api = f"https://api.github.com/repos/{os.environ['DEPO']}/actions/runs/{os.environ['KOSU']}"
+          h = {'Authorization': f"Bearer {os.environ['GH_TOKEN']}", 'Accept': 'application/vnd.github+json'}
+          def istek(url, yontem='GET'):
+              r = urllib.request.Request(url, headers=h, method=yontem)
+              with urllib.request.urlopen(r) as y:
+                  return json.loads(y.read() or b'{}')
+          isler = istek(f"{api}/attempts/{os.environ['DENEME']}/jobs?per_page=100")['jobs']
+          dusen = [j for j in isler if j['conclusion'] == 'failure']
+          adim = {j['name']: next((s['name'] for s in j['steps'] if s['conclusion'] == 'failure'), None) for j in dusen}
+          print('düşen işler:', adim)
+          if dusen and all(a == 'Sunucu erişimi' for a in adim.values()):
+              istek(f"{api}/rerun-failed-jobs", 'POST')
+              print(f"yeniden koşturuldu (deneme {int(os.environ['DENEME']) + 1})")
+          else:
+              print('erişim dışı bir adımda düşen iş var → yeniden koşturulmadı (yarım yayın tekrarlanmaz)')
+          PY
