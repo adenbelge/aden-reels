@@ -78,7 +78,7 @@ jobs:
       matrix:
         include:
           - { platform: ig, en_cok: 100 }
-          - { platform: yt, en_cok: 100 }
+          - { platform: yt, en_cok: 300 }
     steps:
       - uses: actions/checkout@v7
       - name: Kaynak klipler (özel depo)
